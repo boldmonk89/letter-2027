@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>For Amity</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="data:,">
+<meta property="og:title" content="For Amity">
+<meta property="og:description" content="A letter. It stays open for ten minutes.">
+<meta property="og:image" content="https://boldmonk89.github.io/letter-2027/film/env.jpg">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nothing+You+Could+Do&display=swap">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;overflow:hidden;color-scheme:dark;background:#120a06;color:#26304a;font:20px/1.4 "Nothing You Could Do",cursive;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;cursor:pointer}
+canvas{position:fixed;display:block}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+#hint{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%) rotate(-1.2deg);min-height:46px;padding:8px 24px 6px;white-space:nowrap;background:#e8dfca;box-shadow:0 2px 5px #0007;clip-path:polygon(0 6%,2% 0,99% 3%,100% 40%,99% 96%,60% 100%,1% 97%,.5% 55%);transition:opacity .5s}
+#hint.off{opacity:0;pointer-events:none}
+#snd{position:fixed;right:8px;bottom:max(21px,env(safe-area-inset-bottom));width:44px;height:44px;padding:11px;background:none;color:#e8dfca}
+#snd svg{display:block;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#snd .x,#snd.mute .w{display:none}#snd.mute .x{display:inline}
+#note{position:fixed;left:0;right:0;bottom:max(76px,calc(env(safe-area-inset-bottom) + 56px));margin:0;text-align:center;font-size:16px;color:#f0e6d2;text-shadow:0 1px 3px #000a;transition:opacity .5s}
+#note.off{opacity:0}
+#closed{position:fixed;inset:0;z-index:9;display:grid;place-content:center;gap:6px;text-align:center;background:#1c120b;color:#e8dfca;font-size:24px;cursor:default}
+#closed p{margin:0}#closed[hidden]{display:none}
+#sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#sr.plain{position:fixed;inset:5% 5% 90px;width:auto;height:auto;clip-path:none;overflow:auto;padding:24px;background:#f1ece0;white-space:pre-line;touch-action:auto}
+:focus-visible{outline:2px solid #fff;outline-offset:3px}
+@media(max-width:345px){#hint{font-size:16px;padding-inline:14px}}
+@media(max-height:600px){#hint{font-size:16px;min-height:44px;bottom:8px}}
+</style>
+</head>
+<body>
+<div id="sr" aria-live="polite">An envelope addressed to Amity.</div>
+<button id="snd" hidden aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="w" d="M15.5 9a4.5 4.5 0 010 6M18 6.500a8 8 0 010 11"/><path class="x" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button>
+<button id="hint">One moment…</button>
+<p id="note">This letter stays open for ten minutes.</p>
+<div id="closed" hidden><p>This letter has closed.</p><p>Thank you for reading it.</p></div>
+<script>
+{
+/* The desk, envelope and letter are rendered in Blender (stills and short clips in film/).
+   The page plays the clips, writes the ink on by revealing the inked still along a stroke-order map,
+   and draws the fireworks live over the rendered night. */
+const SEQ=[[{"i":1,"dur":0.56,"rest":0.16},{"i":2,"dur":1.19,"rest":0.7},{"i":3,"dur":0.55,"rest":0.5,"strike":1},{"i":4,"dur":1.08,"rest":0.16},{"i":5,"dur":1.08,"rest":0.16},{"i":6,"dur":1.6,"rest":0.16},{"i":7,"dur":1.19,"rest":0.16},{"i":8,"dur":1.34,"rest":0.16},{"i":9,"dur":1.34,"rest":0.16},{"i":10,"dur":1.29,"rest":0.16},{"i":11,"dur":1.03,"rest":0.16},{"i":12,"dur":1.13,"rest":0.16}],[{"i":1,"dur":0.46,"rest":0.16},{"i":2,"dur":0.5,"rest":0.05},{"i":3,"dur":0.5,"rest":0.05},{"i":4,"dur":0.5,"rest":0.05},{"i":5,"dur":1.6,"rest":0.16},{"i":6,"dur":1.45,"rest":0.16},{"i":7,"dur":1.29,"rest":0.16},{"i":8,"dur":1.39,"rest":0.16},{"i":9,"dur":0.51,"rest":0.16}]];
+const TEXT=["Amity,\n(crossed out: It was your fault.)\nIt was my fault.\nI blamed you for everything. I was foolish, and I was selfish.\nI can't take my words back. I wish I could.\nYou deserved so much better from me.\nI am truly sorry.","2027\nMay it be gentle with you, and may everything good find its way to you.\nOnce again, I'm sorry.\nTejas"];
+const HINT={env:'Tap the envelope',seal:'Tap the seal to open it',turn:'Tap to turn the page',up:'Now look up',sky:'Tap the sky',end:'Read it again'};
+const $=i=>document.getElementById(i), hint=$('hint');
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const clamp=x=>Math.min(1,Math.max(0,x)), ease=x=>x*x*(3-2*x), mix=(a,b,t)=>a+(b-a)*t;
+const say=t=>{hint.textContent=t||hint.textContent;hint.classList.toggle('off',!t)};
+
+/* ---------- sound: paper, wax and pen, all from filtered noise ---------- */
+const sound={c:null,on:true,
+  start(){if(this.c)return this.c.resume();const C=window.AudioContext||window.webkitAudioContext;if(!C)return;try{const c=this.c=new C(),b=this.b=c.createBuffer(1,c.sampleRate*2,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;this.g=c.createGain();this.g.connect(c.destination);this.music();$('snd').hidden=false}catch(e){this.c=null}},
+  // the song in two cuts on the beat: a quiet part that loops under the letter, and the chorus for the sky
+  files:{},load(){for(const n of['calm','sky'])this.files[n]=fetch(n+'.mp3').then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}).catch(()=>null)},
+  async music(){const c=this.c,bus=this.m=c.createGain(),f=this.lp=c.createBiquadFilter();f.type='lowpass';f.frequency.value=3200;f.Q.value=.3;bus.connect(f);f.connect(this.g);bus.gain.value=0;
+    for(const n of['calm','sky']){const d=await this.files[n];if(d&&this.c===c)try{this.files[n]=await c.decodeAudioData(d.slice(0))}catch(e){this.files[n]=null}if(n==='calm')this.calm(2.5)}},
+  part(buf,at,loop){const s=this.c.createBufferSource(),g=this.c.createGain();s.buffer=buf;if(loop){s.loop=true;s.loopStart=3.5;s.loopEnd=60.5}s.connect(g);g.connect(this.m);s.start(at);const old=this.now;this.now={s,g};return old},
+  drop(o,at,d){if(!o)return;o.g.gain.setValueAtTime(1,at);o.g.gain.linearRampToValueAtTime(0,at+d);o.s.stop(at+d+.05)},
+  calm(d){const b=this.files.calm,c=this.c;if(!c||!(b instanceof AudioBuffer))return;const t=c.currentTime+.05;this.drop(this.part(b,t,true),t,1.5);this.lp.frequency.setTargetAtTime(3200,t,.5);this.m.gain.cancelScheduledValues(t);this.m.gain.setValueAtTime(this.m.gain.value,t);this.m.gain.linearRampToValueAtTime(.42,t+d)},
+  // the chorus lands `inSec` from now, exactly when 2027 bursts
+  chorus(inSec){const b=this.files.sky,c=this.c;if(!c||!(b instanceof AudioBuffer))return;const t=c.currentTime+Math.max(.05,inSec-.88);const old=this.part(b,t);this.drop(old,t-.0+.02,.5);this.now.s.onended=()=>{if(this.c&&this.now&&this.now.s.buffer===b)this.calm(3)};this.lp.frequency.setTargetAtTime(18000,t,.25);this.m.gain.setTargetAtTime(.72,t,.3)},
+  hiss(at,dur,f,vol,q){if(!this.c||!this.on)return;const c=this.c,t=c.currentTime+at,s=c.createBufferSource(),b=c.createBiquadFilter(),g=c.createGain();s.buffer=this.b;s.loop=true;b.type='bandpass';b.frequency.setValueAtTime(f,t);b.frequency.linearRampToValueAtTime(f*1.4,t+dur);b.Q.value=q||.8;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+dur*.25);g.gain.linearRampToValueAtTime(0,t+dur);s.connect(b);b.connect(g);g.connect(this.g);s.start(t,Math.random());s.stop(t+dur+.02)},
+  paper(d){this.hiss(0,d,1700,.10);for(let i=0;i<7;i++)this.hiss(Math.random()*d,.03,2600+Math.random()*2500,.10,2)},
+  wax(){this.hiss(0,.035,1500,.7,3);this.hiss(.05,.03,2500,.45,4);this.hiss(.11,.05,900,.35,2)},
+  boom(){this.hiss(.18,.9,150,.9,.5);this.hiss(.18,.3,420,.35,.6);for(let i=0;i<9;i++)this.hiss(.75+Math.random()*.9,.025,2200+Math.random()*2600,.035,3)},
+  pen(d){for(let t=0;t<d;t+=.13+Math.random()*.07)this.hiss(t,.07+Math.random()*.07,3300+Math.random()*1200,.022,1.4)}};
+$('snd').onclick=e=>{sound.on=!sound.on;if(sound.g)sound.g.gain.value=sound.on?1:0;$('snd').classList.toggle('mute',!sound.on);$('snd').setAttribute('aria-pressed',sound.on)};
+
+document.addEventListener('visibilitychange',()=>{if(sound.c)!shut&&(document.hidden?sound.c.suspend():sound.c.resume())});
+
+/* ---------- the letter closes ten minutes after it is first opened in this browser ---------- */
+const OPEN_FOR=10*60*1000, KEY='letter-opened', testing=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&location.hash!=='#lock';
+let openedAt=Date.now(), shut=false;
+if(!testing)try{const o=+localStorage.getItem(KEY);if(o)openedAt=o;else localStorage.setItem(KEY,openedAt)}catch(e){}
+function closeCheck(){if(testing||shut||Date.now()-openedAt<OPEN_FOR)return;shut=true;$('closed').hidden=false;$('sr').textContent='';document.querySelector('canvas')?.remove();for(const i of['hint','note','snd'])$(i).hidden=true;if(sound.c)sound.c.close();clearInterval(closeTimer)}
+const closeTimer=setInterval(closeCheck,1000);
+
+sound.load();
+
+/* ---------- picture ---------- */
+const RATIO=720/1560, SAFE=.785;            // SAFE: share of the frame height that must stay visible on squat screens
+const cv=document.createElement('canvas'); document.body.prepend(cv);
+const gl=cv.getContext('webgl',{alpha:false,antialias:false,powerPreference:'high-performance'});
+let box={w:1,h:1};
+function size(){const W=innerWidth,H=innerHeight;let w=W,h=W/RATIO;if(h*SAFE>H){h=H/SAFE;w=h*RATIO}else if(h<H){h=H;w=h*RATIO}
+  const d=Math.min(devicePixelRatio||1,2);box={w,h};cv.width=Math.round(w*d);cv.height=Math.round(h*d);cv.style.width=w+'px';cv.style.height=h+'px';cv.style.left=(W-w)/2+'px';cv.style.top=-(h-H)*.32+'px';if(gl)gl.viewport(0,0,cv.width,cv.height)}
+addEventListener('resize',size);size();
+const prog=(v,f)=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));gl.attachShader(p,o)}gl.linkProgram(p);
+  const u={},a={};for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){const n=gl.getActiveUniform(p,i).name;u[n]=gl.getUniformLocation(p,n)}for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_ATTRIBUTES);i++){const n=gl.getActiveAttrib(p,i).name;a[n]=gl.getAttribLocation(p,n)}return{p,u,a}};
+const buf=d=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(d),gl.STATIC_DRAW);return b};
+const bind=(l,b,n)=>{if(l===undefined)return;gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,n,gl.FLOAT,false,0,0)};
+const newTex=(src,near)=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);const f=near?gl.NEAREST:gl.LINEAR;gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,f);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,f);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,near?gl.NONE:gl.BROWSER_DEFAULT_WEBGL);if(src)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,src);return t};
+
+/* files: what the first screen needs comes first, the rest follows while the reader looks */
+const T={}, C={}, LIST=['env.jpg','flip.mp4','seal.jpg','open.mp4','p1a.jpg','p1b.jpg','p1c.jpg','order1.png','turn.mp4','p2a.jpg','p2c.jpg','order2.png','up.mp4','night.jpg','nightlit.jpg'];
+const ready={}; let chain=Promise.resolve();
+for(const f of LIST){const k=f.split('.')[0];ready[k]=new Promise(ok=>{chain=chain.then(async()=>{
+  try{const b=await fetch('film/'+f).then(r=>{if(!r.ok)throw Error(f+' '+r.status);return r.blob()});
+    if(f.endsWith('mp4')){const v=document.createElement('video');v.muted=v.playsInline=true;v.setAttribute('playsinline','');v.setAttribute('muted','');v.preload='auto';v.src=URL.createObjectURL(b);v.load();C[k]=v}
+    else{const im=new Image();im.src=URL.createObjectURL(b);await im.decode();T[k]=newTex(im,k.startsWith('order'));URL.revokeObjectURL(im.src)}ok(true)}catch(e){console.error(e);ok(false)}})})}
+
+const V={sky:0,write:null,yr:0}; let show='env', from=null, fade=1, clip=null, stage='load', page=0, line=-1, lp=0, strike=0, timers=[], vt=null;
+const cut=(k,quick)=>{from=show;show=k;fade=quick?0:0};
+/* play a clip, then rest on its last still */
+async function play(k,rest,then){await Promise.all([ready[k],ready[rest]]);const v=C[k];
+  if(!v||calm){from=show;show=rest;fade=0;setTimeout(then,calm?500:300);return}
+  let done=false;const end=()=>{if(done)return;done=true;clearTimeout(guard);from='video';show=rest;fade=0;clip=null;v.pause();then()};
+  const guard=setTimeout(end,(v.duration||5)*1000+2500);v.onended=end;v.onerror=end;try{v.currentTime=0;await v.play();if(!done)clip=v}catch(e){end()}}
+function write(n){page=n;stage='write'+n;V.write={k:0,t:-.35};line=-1;lp=0;strike=0;$('sr').textContent=TEXT[n]}
+function wrote(){V.write=null;line=99;strike=1;stage=page?'up':'turn';say(page?HINT.up:HINT.turn)}
+function reset(){V.sky=0;V.yr=0;line=-1;strike=0;V.write=null;timers.forEach(clearTimeout);from=show;show='env';fade=0;stage='env';say(HINT.env);$('sr').textContent='An envelope addressed to Amity.'}
+function next(){
+  if(shut)return;$('note').classList.add('off');
+  if(stage==='env'){sound.start();stage='busy';say();ready.flip.then(()=>sound.paper(.5));play('flip','seal',()=>{stage='seal';say(HINT.seal)})}
+  else if(stage==='seal'){stage='busy';say();ready.open.then(()=>{sound.wax();for(const[t,d]of[[450,.8],[1700,1],[3000,.7],[3700,.7]])setTimeout(()=>sound.paper(d),t)});play('open','p1a',()=>write(0))}
+  else if(stage==='turn'){stage='busy';say();sound.paper(.9);setTimeout(()=>sound.paper(.8),900);play('turn','p2a',()=>write(1))}
+  else if(stage==='write0'||stage==='write1')wrote();
+  else if(stage==='up'){stage='busy';say();sound.chorus(2.05);play('up','night',()=>{V.sky=1;stage='sky';$('sr').textContent='Fireworks over the rooftops. 2027 is written in the sky.';timers=[setTimeout(()=>say(HINT.sky),2600),setTimeout(()=>say(HINT.end),12000)]})}
+  else if(stage==='sky'&&hint.textContent===HINT.end&&!hint.classList.contains('off')){say();sound.calm(2.5);reset()}
+}
+let down=null;
+addEventListener('pointerdown',e=>{if(!e.target.closest?.('#snd'))down={x:e.clientX,y:e.clientY}});
+addEventListener('pointerup',e=>{if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<18){if(stage==='sky'&&!(e.target.closest?.('#hint')&&hint.textContent===HINT.end))tapSky(e.clientX,e.clientY);else next()}down=null});
+addEventListener('pointercancel',()=>down=null);
+addEventListener('contextmenu',e=>e.preventDefault());
+hint.addEventListener('click',e=>{if(e.detail===0)next()});
+
+/* ---------- shaders ---------- */
+let pic,quad,starP,rockP,yearP,starB,rockB,yearB,hh=28*Math.tan(23*Math.PI/180),hw=hh*RATIO;
+const shells=[]; let tapSky=()=>{};
+const POINT='precision mediump float;varying vec4 k;void main(){float d=length(gl_PointCoord-.5)*2.;float a=k.a*(smoothstep(.55,.2,d)+.28*pow(max(0.,1.-d),2.));gl_FragColor=vec4(k.rgb*a,1.);}';
+const PROJ='uniform vec2 H;uniform vec3 at;vec4 P(vec3 p){p+=at;return vec4(p.xy/H*(28./-p.z),0.,1.);}\n';
+function build(){
+  quad=buf([-1,-1,1,-1,-1,1,1,1]);
+  pic=prog('attribute vec2 q;varying vec2 v;void main(){v=vec2(q.x*.5+.5,.5-q.y*.5);gl_Position=vec4(q,0.,1.);}',`precision highp float;varying vec2 v;uniform sampler2D A,B,I,J,O,L;uniform float m,ink,line,lp,stk,t,sky;uniform vec3 F;uniform vec2 px;
+    float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+    void main(){vec3 c=texture2D(A,v).rgb;
+      if(ink>.5){vec3 o=texture2D(O,v).rgb;float i=floor(o.r*25.5+.5);float on=line>50.?1.:(i<.5?0.:(i<line-.5?1.:(i<line+.5?step(o.g*1.02,lp):0.)));
+        c=mix(c,texture2D(I,v).rgb,on);float s=line>50.?1.:step(abs(i-2.),.5)*step(o.g*1.02,stk)*step(.001,stk);if(ink<1.5)c=mix(c,texture2D(J,v).rgb,s);}
+      if(m<1.)c=mix(texture2D(B,v).rgb,c,m);
+      if(sky>0.){vec3 l=texture2D(L,v).rgb;c+=l*F*sky;float e=1.-v.y;c+=F*.10*smoothstep(.12,.45,e)*sky;
+        vec2 g=v*vec2(34.,73.6),q=floor(g);float r=h(q);vec2 o=vec2(h(q+9.),h(q+4.))*.6+.2;c+=vec3(.9,.93,1.)*step(.80,r)*smoothstep(.055+.05*h(q+2.),.0,length(fract(g)-o))*smoothstep(.30,.62,e)*(.30+.38*sin(t*(.5+r)+r*90.))*sky;}
+      c*=1.+(1.-sky)*.010*(sin(t*7.3)+sin(t*11.9+1.)*.6);
+      float gr=h(gl_FragCoord.xy*.7+fract(t*7.)*61.)-.5;c+=gr*.030*(.35+.65*sqrt(max(0.,1.-c.g)));
+      gl_FragColor=vec4(c,1.);}`);
+  starP=prog(PROJ+`attribute vec3 d;attribute float lag,r;uniform float u,px,R,g,Lf,tr;uniform vec3 c0,c1;varying vec4 k;
+    void main(){float s=max(0.,u-lag*tr*min(1.,u*2.));vec3 p=d*R*(1.-exp(-2.3*s));p.y-=g*s*s;float f=1.-smoothstep(Lf*.4,Lf*(.78+.22*r),u);f*=mix(1.,step(.45,fract(r*13.+u*8.)),smoothstep(Lf*.55,Lf*.8,u));
+      k=vec4(mix(c0,c1,smoothstep(.05,.5,u+lag*.35)),f*(1.-lag)*(1.-lag)*step(.001,u));gl_Position=P(p);gl_PointSize=px*(4.6-2.6*lag);}`,POINT);
+  rockP=prog(PROJ+`attribute float lag,r;uniform float u,px,Hr;uniform vec3 c0;varying vec4 k;
+    void main(){float q=clamp(-(u-lag*.32)/.95,0.,1.);k=vec4(c0,(1.-lag)*.75*step(u,0.)*step(-.95,u));gl_Position=P(vec3(sin(r*40.+u*20.)*.05*lag,-Hr*q*q,0.));gl_PointSize=px*(3.4-2.2*lag);}`,POINT);
+  yearP=prog(PROJ+`attribute vec3 to;attribute float r;uniform float u,t,px,w;varying vec4 k;
+    void main(){float s=1.-exp(-2.6*max(0.,u-r*.12));vec3 p=to*w*s;p.y-=.16*sin(min(u,3.)*1.05)*r;p.xy+=vec2(sin(t*1.3+r*70.),cos(t*1.1+r*50.))*.03;
+      float tw=.62+.38*sin(t*(3.+r*4.)+r*90.);k=vec4(mix(vec3(1.,.96,.88),vec3(1.,.72,.55),step(.72,r)),step(.001,u)*tw*(.35+.65*smoothstep(0.,.8,u)));gl_Position=P(p);gl_PointSize=px*(2.5+r*2.);}`,POINT);
+  const d=[],lag=[],r=[];for(let i=0;i<130;i++){const z=1-2*(i+.5)/130,an=i*2.39996,q=Math.sqrt(1-z*z),sp=.86+Math.random()*.2,x=Math.random();for(let j=0;j<18;j++){d.push(Math.cos(an)*q*sp,z*sp,Math.sin(an)*q*sp);lag.push(j/18);r.push(x)}}
+  starB={d:buf(d),lag:buf(lag),r:buf(r),n:r.length};const a=[],b=[];for(let j=0;j<36;j++){a.push(j/36);b.push(Math.random())}rockB={lag:buf(a),r:buf(b),n:36};
+  const c=document.createElement('canvas');c.width=600;c.height=230;const q=c.getContext('2d');q.font='190px "Nothing You Could Do",cursive';q.textAlign='center';q.lineWidth=7;q.lineJoin='round';q.fillText('2027',300,180);q.strokeText('2027',300,180);const D=q.getImageData(0,0,600,230).data,to=[],rr=[];
+  for(let i=0;i<400000&&rr.length<2800;i++){const X=Math.random()*600|0,Y=Math.random()*230|0;if(D[(Y*600+X)*4+3]>140){to.push((X-300)/600,(115-Y)/600,0);rr.push(Math.random())}}yearB={to:buf(to),r:buf(rr),n:rr.length};
+  const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255),dyes=[['#ffd9c2','#e4573d'],['#e9f6ff','#5aa7d8'],['#ffffff','#cfd6e6'],['#f7e4ff','#a06fd0'],['#e6ffe9','#58b98a'],['#ffe3ea','#e0668f']].map(p=>p.map(rgb));
+  for(let i=0;i<(calm?3:7);i++)shells.push({u:9,wait:.1+i*.42,x:0,y:0,R:4,g:.3,L:2.3,tr:.3,H:14,c:dyes[0]});
+  launch=(s,x,y,quick)=>{const w=Math.random()<.16;Object.assign(s,{x,y,u:quick?-.4:-.95,H:y+hh*.62,R:2.3+Math.random()*1.9,g:w?.62:.3,L:w?3.4:2.3,tr:w?.62:.3,c:w?dyes[2]:dyes[Math.random()*6|0],wait:.2+Math.random()*1.5})};
+  tapSky=(x,y)=>{const b=cv.getBoundingClientRect(),s=shells.slice().sort((a,b)=>b.u-a.u)[0];launch(s,((x-b.left)/b.width*2-1)*hw,(1-(y-b.top)/b.height*2)*hh,true)};
+}
+let launch=()=>{};
+function draw(t,dt){
+  gl.disable(gl.BLEND);gl.useProgram(pic.p);bind(pic.a.q,quad,2);const U=pic.u,set=(n,tx,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,tx||T.env);gl.uniform1i(U[n],i)};
+  if(clip&&clip.readyState>=2){vt=vt||newTex(null);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,vt);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.BROWSER_DEFAULT_WEBGL);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,clip);clip.shown=true}
+  const vid=clip&&clip.shown,ph=show==='p1a'?1:show==='p2a'?2:0;fade=Math.min(1,fade+dt/(from==='env'||show==='env'?.8:.28));
+  if(vid)fade=1;
+  set('A',vid?vt:T[show],0);set('B',from==='video'?vt:T[from],1);set('I',ph===2?T.p2c:T.p1b,2);set('J',T.p1c,3);set('O',ph===2?T.order2:T.order1,4);set('L',T.nightlit,5);
+  gl.uniform1f(U.m,vid?1:fade);gl.uniform1f(U.ink,vid?0:ph);gl.uniform1f(U.line,line);gl.uniform1f(U.lp,lp);gl.uniform1f(U.stk,strike);gl.uniform1f(U.t,t%1000);
+  const sky=V.sky?1:0;V.k=sky?Math.min(1,(V.k||0)+dt*1.2):0;let F=[0,0,0];
+  if(sky)for(const s of shells){const w=s.u;s.u+=dt;if(w<=0&&s.u>0)sound.boom();if(s.u>0&&s.u<1.4){const a=.9*Math.exp(-3.4*s.u)*(calm?.3:1);F=F.map((f,i)=>f+s.c[1][i]*a)}if(s.u>s.L){s.wait-=dt;if(s.wait<0)launch(s,(Math.random()*2-1)*hw*.8,Math.random()<.72?mix(hh*.30,hh*.80,Math.random()):mix(-hh*.30,-hh*.05,Math.random()))}}
+  gl.uniform3fv(U.F,F.map(f=>Math.min(1.1,f)));gl.uniform1f(U.sky,show==='night'&&!vid?V.k||0:0);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  if(!sky||vid)return;
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);const px=cv.height/1000*1.35;
+  const go=(p,b,at,o)=>{gl.useProgram(p.p);for(const n in b)if(n!=='n')bind(p.a[n],b[n],n==='d'||n==='to'?3:1);gl.uniform2f(p.u.H,hw,hh);gl.uniform3f(p.u.at,...at);gl.uniform1f(p.u.px,px);for(const n in o){if(!p.u[n])continue;Array.isArray(o[n])?gl.uniform3fv(p.u[n],o[n]):gl.uniform1f(p.u[n],o[n])}gl.drawArrays(gl.POINTS,0,b.n)};
+  for(const s of shells){const o={u:s.u,R:s.R,g:s.g,Lf:s.L,tr:s.tr,c0:s.c[0],c1:s.c[1],Hr:s.H};if(s.u>0&&s.u<s.L)go(starP,starB,[s.x,s.y,-29],o);else if(s.u<=.05&&s.u>-1)go(rockP,rockB,[s.x,s.y,-29],o)}
+  if(!V.yr)sound.boom();V.yr+=dt;go(yearP,yearB,[0,hh*.10,-28],{u:V.yr,t:t%1000,w:hw*2.6});
+}
+let last=performance.now();
+function frame(now){if(shut)return;const dt=Math.min(.05,(now-last)/1000);last=now;const W=V.write;
+  if(W){const L=SEQ[page][W.k],w=W.t;W.t+=dt;if(w<=0&&W.t>0)sound.pen(L.dur);const q=clamp(W.t/L.dur);if(L.strike)strike=q;else{line=L.i;lp=q}
+    if(W.t>L.dur+L.rest){W.t=0;if(++W.k>=SEQ[page].length)wrote();else sound.pen(SEQ[page][W.k].dur)}}
+  draw(now/1000,dt);requestAnimationFrame(frame)}
+const plain=e=>{if(e)console.error(e);cv.remove();$('note').hidden=true;$('sr').className='plain';$('sr').textContent=TEXT.join('\n\n').replace(/\(crossed out[^)]*\)\n/,'');hint.hidden=true};
+(async()=>{closeCheck();if(shut)return;try{if(!gl)throw Error('no WebGL');if(!await ready.env)throw Error('first picture missing');await Promise.race([document.fonts?document.fonts.load('60px "Nothing You Could Do"','2027').catch(()=>{}):0,new Promise(r=>setTimeout(r,3000))]);build();stage='env';say(HINT.env);last=performance.now();requestAnimationFrame(frame)}catch(e){plain(e)}})();
+}
+</script>
+</body>
+</html>
