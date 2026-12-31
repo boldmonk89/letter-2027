@@ -23,6 +23,9 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 #snd .x,#snd.mute .w{display:none}#snd.mute .x{display:inline}
 #note{position:fixed;left:0;right:0;bottom:max(76px,calc(env(safe-area-inset-bottom) + 56px));margin:0;text-align:center;font-size:16px;color:#f0e6d2;text-shadow:0 1px 3px #000a;transition:opacity .5s}
 #note.off{opacity:0}
+#wish{position:fixed;left:0;right:0;margin:0;padding:.25em 0;text-align:center;white-space:nowrap;pointer-events:none;color:#fff1dc;font-size:30px;line-height:1.2;text-shadow:0 0 12px #ffcfa066,0 1px 2px #0008;clip-path:inset(0 100% 0 0);opacity:0}
+#wish.on{opacity:1;clip-path:inset(0 0 0 0);transition:clip-path 2.4s cubic-bezier(.4,.1,.5,1),opacity .3s}
+@media(prefers-reduced-motion:reduce){#wish.on{transition:opacity .6s}}
 #closed{position:fixed;inset:0;z-index:9;display:grid;place-content:center;gap:6px;text-align:center;background:#1c120b;color:#e8dfca;font-size:24px;cursor:default}
 #closed p{margin:0}#closed[hidden]{display:none}
 #sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -37,6 +40,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}
 <button id="snd" hidden aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="w" d="M15.5 9a4.5 4.5 0 010 6M18 6.500a8 8 0 010 11"/><path class="x" d="M16 9.500l5 5M21 9.500l-5 5"/></svg></button>
 <button id="hint">One moment…</button>
 <p id="note">This letter stays open for ten minutes.</p>
+<p id="wish" aria-hidden="true">Happy New Year, Amity</p>
 <div id="closed" hidden><p>This letter has closed.</p><p>Thank you for reading it.</p></div>
 <script>
 {
@@ -76,7 +80,7 @@ document.addEventListener('visibilitychange',()=>{if(sound.c)!shut&&(document.hi
 const OPEN_FOR=10*60*1000, KEY='letter-opened', testing=/^(localhost|127\.0\.0\.1)$/.test(location.hostname)&&location.hash!=='#lock';
 let openedAt=Date.now(), shut=false;
 if(!testing)try{const o=+localStorage.getItem(KEY);if(o)openedAt=o;else localStorage.setItem(KEY,openedAt)}catch(e){}
-function closeCheck(){if(testing||shut||Date.now()-openedAt<OPEN_FOR)return;shut=true;$('closed').hidden=false;$('sr').textContent='';document.querySelector('canvas')?.remove();for(const i of['hint','note','snd'])$(i).hidden=true;if(sound.c)sound.c.close();clearInterval(closeTimer)}
+function closeCheck(){if(testing||shut||Date.now()-openedAt<OPEN_FOR)return;shut=true;$('closed').hidden=false;$('sr').textContent='';document.querySelector('canvas')?.remove();for(const i of['hint','note','snd','wish'])$(i).hidden=true;if(sound.c)sound.c.close();clearInterval(closeTimer)}
 const closeTimer=setInterval(closeCheck,1000);
 
 sound.load();
@@ -87,7 +91,7 @@ const cv=document.createElement('canvas'); document.body.prepend(cv);
 const gl=cv.getContext('webgl',{alpha:false,antialias:false,powerPreference:'high-performance'});
 let box={w:1,h:1};
 function size(){const W=innerWidth,H=innerHeight;let w=W,h=W/RATIO;if(h*SAFE>H){h=H/SAFE;w=h*RATIO}else if(h<H){h=H;w=h*RATIO}
-  const d=Math.min(devicePixelRatio||1,2);box={w,h};cv.width=Math.round(w*d);cv.height=Math.round(h*d);cv.style.width=w+'px';cv.style.height=h+'px';cv.style.left=(W-w)/2+'px';cv.style.top=-(h-H)*.32+'px';if(gl)gl.viewport(0,0,cv.width,cv.height)}
+  const d=Math.min(devicePixelRatio||1,2);box={w,h};cv.width=Math.round(w*d);cv.height=Math.round(h*d);cv.style.width=w+'px';cv.style.height=h+'px';cv.style.left=(W-w)/2+'px';cv.style.top=-(h-H)*.32+'px';$('wish').style.top=-(h-H)*.32+h*.535+'px';$('wish').style.fontSize=Math.min(W,w)*.078+'px';if(gl)gl.viewport(0,0,cv.width,cv.height)}
 addEventListener('resize',size);size();
 const prog=(v,f)=>{const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));gl.attachShader(p,o)}gl.linkProgram(p);
   const u={},a={};for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){const n=gl.getActiveUniform(p,i).name;u[n]=gl.getUniformLocation(p,n)}for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_ATTRIBUTES);i++){const n=gl.getActiveAttrib(p,i).name;a[n]=gl.getAttribLocation(p,n)}return{p,u,a}};
@@ -112,14 +116,14 @@ async function play(k,rest,then){await Promise.all([ready[k],ready[rest]]);const
   const guard=setTimeout(end,(v.duration||5)*1000+2500);v.onended=end;v.onerror=end;try{v.currentTime=0;await v.play();if(!done)clip=v}catch(e){end()}}
 function write(n){page=n;stage='write'+n;V.write={k:0,t:-.35};line=-1;lp=0;strike=0;$('sr').textContent=TEXT[n]}
 function wrote(){V.write=null;line=99;strike=1;stage=page?'up':'turn';say(page?HINT.up:HINT.turn)}
-function reset(){V.sky=0;V.yr=0;line=-1;strike=0;V.write=null;timers.forEach(clearTimeout);from=show;show='env';fade=0;stage='env';say(HINT.env);$('sr').textContent='An envelope addressed to Amity.'}
+function reset(){$('wish').classList.remove('on');V.sky=0;V.yr=0;line=-1;strike=0;V.write=null;timers.forEach(clearTimeout);from=show;show='env';fade=0;stage='env';say(HINT.env);$('sr').textContent='An envelope addressed to Amity.'}
 function next(){
   if(shut)return;$('note').classList.add('off');
   if(stage==='env'){sound.start();stage='busy';say();ready.flip.then(()=>sound.paper(.5));play('flip','seal',()=>{stage='seal';say(HINT.seal)})}
   else if(stage==='seal'){stage='busy';say();ready.open.then(()=>{sound.wax();for(const[t,d]of[[450,.8],[1700,1],[3000,.7],[3700,.7]])setTimeout(()=>sound.paper(d),t)});play('open','p1a',()=>write(0))}
   else if(stage==='turn'){stage='busy';say();sound.paper(.9);setTimeout(()=>sound.paper(.8),900);play('turn','p2a',()=>write(1))}
   else if(stage==='write0'||stage==='write1')wrote();
-  else if(stage==='up'){stage='busy';say();sound.chorus(2.05);play('up','night',()=>{V.sky=1;stage='sky';$('sr').textContent='Fireworks over the rooftops. 2027 is written in the sky.';timers=[setTimeout(()=>say(HINT.sky),2600),setTimeout(()=>say(HINT.end),12000)]})}
+  else if(stage==='up'){stage='busy';say();sound.chorus(2.05);play('up','night',()=>{V.sky=1;stage='sky';$('sr').textContent='Fireworks over the rooftops. 2027 is written in the sky. Happy New Year, Amity.';timers=[setTimeout(()=>say(HINT.sky),2600),setTimeout(()=>say(HINT.end),12000)]})}
   else if(stage==='sky'&&hint.textContent===HINT.end&&!hint.classList.contains('off')){say();sound.calm(2.5);reset()}
 }
 let down=null;
@@ -180,7 +184,7 @@ function draw(t,dt){
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);const px=cv.height/1000*1.35;
   const go=(p,b,at,o)=>{gl.useProgram(p.p);for(const n in b)if(n!=='n')bind(p.a[n],b[n],n==='d'||n==='to'?3:1);gl.uniform2f(p.u.H,hw,hh);gl.uniform3f(p.u.at,...at);gl.uniform1f(p.u.px,px);for(const n in o){if(!p.u[n])continue;Array.isArray(o[n])?gl.uniform3fv(p.u[n],o[n]):gl.uniform1f(p.u[n],o[n])}gl.drawArrays(gl.POINTS,0,b.n)};
   for(const s of shells){const o={u:s.u,R:s.R,g:s.g,Lf:s.L,tr:s.tr,c0:s.c[0],c1:s.c[1],Hr:s.H};if(s.u>0&&s.u<s.L)go(starP,starB,[s.x,s.y,-29],o);else if(s.u<=.05&&s.u>-1)go(rockP,rockB,[s.x,s.y,-29],o)}
-  if(!V.yr)sound.boom();V.yr+=dt;go(yearP,yearB,[0,hh*.10,-28],{u:V.yr,t:t%1000,w:hw*2.6});
+  if(!V.yr)sound.boom();V.yr+=dt;if(V.yr>1.9)$('wish').classList.add('on');go(yearP,yearB,[0,hh*.10,-28],{u:V.yr,t:t%1000,w:hw*2.6});
 }
 let last=performance.now();
 function frame(now){if(shut)return;const dt=Math.min(.05,(now-last)/1000);last=now;const W=V.write;
